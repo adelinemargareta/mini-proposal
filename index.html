@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Adeline Reminder</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    @keyframes fadeInUp {
+      from { opacity: 0; transform: translate(-50%, 20px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .animate-fade-in-up {
+      animation: fadeInUp 0.3s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="bg-sky-50 font-sans text-slate-800 min-h-screen">
+
+  <!-- Header -->
+  <header class="bg-white shadow-sm sticky top-0 z-10">
+    <div class="max-w-5xl mx-auto px-4 py-4 flex justify-between items-center">
+      <div class="flex items-center gap-2">
+        <div class="bg-sky-100 p-2 rounded-xl text-sky-600">
+          <i data-lucide="package" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <h1 class="text-xl font-bold text-sky-800 tracking-tight">Adeline Reminder</h1>
+          <p class="text-xs text-sky-500 hidden md:block">Pinjam barang tanpa sungkan</p>
+        </div>
+      </div>
+      <button id="header-btn" class="flex items-center gap-1 bg-sky-500 hover:bg-sky-600 text-white px-4 py-2 rounded-full text-sm font-medium transition-colors shadow-sm">
+        <!-- Icon and Text injected by JS -->
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-5xl mx-auto px-4 py-8">
+    
+    <!-- Intro Message (Hanya di Dashboard) -->
+    <div id="intro-message" class="mb-8 bg-sky-100/50 border border-sky-100 rounded-2xl p-5 flex items-start gap-4">
+      <i data-lucide="info" class="text-sky-500 shrink-0 mt-0.5 w-6 h-6"></i>
+      <div>
+        <h2 class="text-sky-800 font-semibold mb-1">Selamat datang di Adeline Reminder</h2>
+        <p class="text-sm text-sky-700/80 leading-relaxed">
+          Biarkan sistem yang bekerja menagih barang Anda secara halus. Anda tidak perlu merasa sungkan lagi kepada guru, murid, atau staf sekolah lainnya.
+        </p>
+      </div>
+    </div>
+
+    <!-- Container for dynamic content (Dashboard / Form) -->
+    <div id="app-container"></div>
+
+  </main>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-6 left-1/2 transform -translate-x-1/2 bg-slate-800 text-white px-6 py-3 rounded-full shadow-lg text-sm font-medium z-50 flex items-center gap-2 max-w-[90%] md:max-w-md text-center">
+    <i data-lucide="bell" class="text-sky-300 flex-shrink-0 w-4 h-4"></i>
+    <span id="toast-message"></span>
+  </div>
+
+  <script>
+    // State
+    let loans = [];
+    let currentView = 'dashboard';
+    let toastTimeout;
+
+    // Inisialisasi awal
+    document.addEventListener("DOMContentLoaded", () => {
+      render();
+    });
+
+    // Navigasi
+    function setView(view) {
+      currentView = view;
+      render();
+    }
+
+    // Tampilkan Notifikasi
+    function showNotification(message) {
+      const toast = document.getElementById('toast');
+      const toastMessage = document.getElementById('toast-message');
+      
+      toastMessage.innerText = message;
+      toast.classList.remove('hidden');
+      toast.classList.add('animate-fade-in-up');
+
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('animate-fade-in-up');
+      }, 3000);
+    }
+
+    // Fitur 1: Smart Reminder
+    function handleRemind(id, borrowerName, borrowerPhone) {
+      loans = loans.map(loan => loan.id === id ? { ...loan, reminderSent: true } : loan);
+      const phoneText = borrowerPhone && borrowerPhone !== 'undefined' ? ` ke nomor ${borrowerPhone}` : '';
+      showNotification(`Sistem telah mengirimkan pengingat halus kepada ${borrowerName}${phoneText}.`);
+      render();
+    }
+
+    // Tandai Kembali
+    function handleReturn(id, itemName) {
+      loans = loans.map(loan => loan.id === id ? { ...loan, status: 'returned' } : loan);
+      showNotification(`${itemName} telah dikembalikan. Terima kasih!`);
+      render();
+    }
+
+    // Tambah Pinjaman Baru
+    function handleAddSubmit(event) {
+      event.preventDefault();
+      const formData = new FormData(event.target);
+      const newLoan = {
+        id: Date.now(),
+        itemName: formData.get('itemName'),
+        borrowerName: formData.get('borrowerName'),
+        borrowerPhone: formData.get('borrowerPhone'),
+        dueDate: new Date(formData.get('dueDate')).toISOString(),
+        status: 'borrowed',
+        reminderSent: false
+      };
+      
+      loans.push(newLoan);
+      showNotification('Catatan pinjaman baru berhasil ditambahkan.');
+      setView('dashboard');
+    }
+
+    // Utils: Format Tanggal
+    function formatDate(isoString) {
+      const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+      return new Date(isoString).toLocaleDateString('id-ID', options);
+    }
+
+    // Utils: Status Info
+    function getStatusInfo(dueDate) {
+      const now = new Date();
+      const due = new Date(dueDate);
+      const diffTime = due - now;
+      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+      if (diffDays < 0) return { text: `Terlambat ${Math.abs(diffDays)} hari`, color: 'text-red-500', bg: 'bg-red-50' };
+      if (diffDays === 0) return { text: 'Jatuh tempo hari ini', color: 'text-orange-500', bg: 'bg-orange-50' };
+      return { text: `${diffDays} hari lagi`, color: 'text-sky-600', bg: 'bg-sky-50' };
+    }
+
+    // Fungsi Render Utama
+    function render() {
+      const headerBtn = document.getElementById('header-btn');
+      const introMessage = document.getElementById('intro-message');
+      const container = document.getElementById('app-container');
+
+      if (currentView === 'dashboard') {
+        // Render Header Button
+        headerBtn.className = "flex items-center gap-1 bg-sky-500 hover:bg-sky-600 text-white px-4 py-2 rounded-full text-sm font-medium transition-colors shadow-sm";
+        headerBtn.innerHTML = `<i data-lucide="plus" class="w-4 h-4"></i><span class="hidden sm:inline">Catat Pinjaman</span>`;
+        headerBtn.onclick = () => setView('add');
+        
+        introMessage.style.display = 'flex';
+
+        // Filter data
+        const activeLoans = loans.filter(l => l.status === 'borrowed');
+        const returnedLoans = loans.filter(l => l.status === 'returned');
+
+        let html = `<div class="space-y-8">`;
+        
+        // Active Loans
+        html += `
+          <section>
+            <h2 class="text-lg font-bold text-slate-700 mb-4 flex items-center gap-2">
+              Sedang Dipinjam <span class="bg-sky-200 text-sky-800 py-0.5 px-2 rounded-full text-xs">${activeLoans.length}</span>
+            </h2>
+        `;
+
+        if (activeLoans.length === 0) {
+          html += `
+            <div class="bg-white rounded-2xl p-8 text-center border border-slate-100 shadow-sm">
+              <div class="bg-sky-50 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 text-sky-300">
+                <i data-lucide="check-circle-2" class="w-8 h-8"></i>
+              </div>
+              <p class="text-slate-500">Semua barang Anda sudah kembali dengan aman.</p>
+            </div>
+          `;
+        } else {
+          html += `<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">`;
+          activeLoans.forEach(loan => {
+            const statusInfo = getStatusInfo(loan.dueDate);
+            const phoneHtml = loan.borrowerPhone ? `
+              <div class="flex items-center gap-1.5">
+                <i data-lucide="phone" class="w-3.5 h-3.5"></i>
+                <span>${loan.borrowerPhone}</span>
+              </div>
+            ` : '';
+
+            const remindBtnClass = loan.reminderSent 
+              ? 'bg-green-50 text-green-600 cursor-default border border-green-100' 
+              : 'bg-sky-100 text-sky-700 hover:bg-sky-200 border border-sky-100 hover:border-sky-300';
+            const remindIcon = loan.reminderSent ? 'check-circle-2' : 'bell';
+            const remindText = loan.reminderSent ? 'Teringatkan' : 'Ingatkan';
+
+            let actionHtml = `
+              <div class="flex gap-2">
+                <button ${loan.reminderSent ? 'disabled' : ''} onclick="handleRemind(${loan.id}, '${loan.borrowerName.replace(/'/g, "\\'")}', '${loan.borrowerPhone || ''}')" class="w-full flex justify-center items-center gap-1.5 py-2 rounded-xl text-sm font-medium transition-all ${remindBtnClass}">
+                  <i data-lucide="${remindIcon}" class="w-4 h-4"></i> ${remindText}
+                </button>
+              </div>
+            `;
+
+            html += `
+              <div class="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm hover:shadow-md transition-shadow relative overflow-hidden group">
+                <div class="absolute top-0 left-0 w-full h-1 ${loan.reminderSent ? 'bg-green-400' : 'bg-sky-300'}"></div>
+                <div class="mb-4">
+                  <h3 class="font-semibold text-lg text-slate-800 mb-1">${loan.itemName}</h3>
+                  <div class="flex flex-col gap-1 text-sm text-slate-500">
+                    <div class="flex items-center gap-1.5">
+                      <i data-lucide="user" class="w-3.5 h-3.5"></i>
+                      <span>${loan.borrowerName}</span>
+                    </div>
+                    ${phoneHtml}
+                  </div>
+                </div>
+                <div class="mb-5 p-2.5 rounded-lg text-sm flex items-start gap-2 ${statusInfo.bg}">
+                  <i data-lucide="clock" class="w-4 h-4 mt-0.5 ${statusInfo.color}"></i>
+                  <div>
+                    <p class="text-xs text-slate-500 mb-0.5">Batas Pengembalian:</p>
+                    <p class="font-medium ${statusInfo.color}">${formatDate(loan.dueDate)}</p>
+                    <p class="text-xs mt-1 font-semibold ${statusInfo.color}">${statusInfo.text}</p>
+                  </div>
+                </div>
+                <div class="flex flex-col gap-2">
+                  ${actionHtml}
+                  <button onclick="handleReturn(${loan.id}, '${loan.itemName.replace(/'/g, "\\'")}')" class="w-full py-2 text-sm text-slate-400 hover:text-sky-600 font-medium transition-colors mt-2">
+                    Tandai Sudah Kembali
+                  </button>
+                </div>
+              </div>
+            `;
+          });
+          html += `</div>`;
+        }
+        html += `</section>`;
+
+        // History Section
+        if (returnedLoans.length > 0) {
+          html += `
+            <section class="opacity-70">
+              <h2 class="text-md font-medium text-slate-500 mb-3 flex items-center gap-2">Riwayat Pengembalian</h2>
+              <div class="bg-white rounded-xl border border-slate-100 divide-y divide-slate-50">
+          `;
+          returnedLoans.forEach(loan => {
+            html += `
+              <div class="p-4 flex items-center justify-between">
+                <div>
+                  <p class="font-medium text-slate-700 strike-through line-through">${loan.itemName}</p>
+                  <p class="text-xs text-slate-400">Peminjam: ${loan.borrowerName}</p>
+                </div>
+                <div class="text-green-500 bg-green-50 p-1.5 rounded-full">
+                  <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                </div>
+              </div>
+            `;
+          });
+          html += `</div></section>`;
+        }
+
+        html += `</div>`;
+        container.innerHTML = html;
+
+      } else {
+        // Render Add Form View
+        headerBtn.className = "flex items-center gap-1 text-sky-600 hover:text-sky-800 font-medium transition-colors";
+        headerBtn.innerHTML = `<i data-lucide="arrow-left" class="w-4 h-4"></i><span>Kembali</span>`;
+        headerBtn.onclick = () => setView('dashboard');
+        
+        introMessage.style.display = 'none';
+
+        // Set default date to tomorrow
+        const tomorrow = new Date(new Date().getTime() + 86400000).toISOString().split('T')[0];
+
+        container.innerHTML = `
+          <div class="max-w-md mx-auto bg-white rounded-2xl p-6 md:p-8 shadow-sm border border-sky-100">
+            <h2 class="text-xl font-bold text-sky-900 mb-6 flex items-center gap-2">
+              <i data-lucide="package" class="text-sky-400 w-6 h-6"></i> Catat Pinjaman Baru
+            </h2>
+            <form onsubmit="handleAddSubmit(event)" class="space-y-4">
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1">Nama Barang</label>
+                <input type="text" name="itemName" required placeholder="Contoh: Buku IPA Terpadu" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-200 focus:border-sky-400 bg-slate-50 focus:bg-white transition-all" />
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1">Nama Peminjam</label>
+                <input type="text" name="borrowerName" required placeholder="Contoh: Budi (Siswa Kelas 10)" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-200 focus:border-sky-400 bg-slate-50 focus:bg-white transition-all" />
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1">Nomor Telepon (Opsional)</label>
+                <input type="tel" name="borrowerPhone" placeholder="Contoh: 081234567890" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-200 focus:border-sky-400 bg-slate-50 focus:bg-white transition-all" />
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1">Jatuh Tempo Pengembalian</label>
+                <input type="date" name="dueDate" required value="${tomorrow}" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-200 focus:border-sky-400 bg-slate-50 focus:bg-white transition-all" />
+              </div>
+              <div class="pt-4">
+                <button type="submit" class="w-full bg-sky-500 hover:bg-sky-600 text-white font-medium py-3 rounded-xl transition-colors shadow-sm shadow-sky-200 flex justify-center items-center gap-2">
+                  <i data-lucide="plus" class="w-5 h-5"></i> Simpan Catatan
+                </button>
+              </div>
+            </form>
+          </div>
+        `;
+      }
+
+      // Re-render Lucide icons because we manipulated DOM innerHTML
+      lucide.createIcons();
+    }
+  </script>
+</body>
+</html>
